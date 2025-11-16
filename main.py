@@ -10,8 +10,14 @@ from langchain_classic.chains.combine_documents import create_stuff_documents_ch
 from langchain_classic.chains.retrieval import create_retrieval_chain
 from ollama import embeddings
 from openai import vector_stores
+from langchain_core.runnables import RunnablePassthrough
 
 load_dotenv()
+
+def format_docs(docs) -> str:
+    """Format documents into a single string."""
+    formatted = "\n\n".join(doc.page_content for doc in docs)
+    return formatted
 
 def main():
     print("Hello from intro-to-vector-dbs!")
@@ -43,9 +49,33 @@ def main():
         combine_docs_chain=combine_docs_chain,
     )
 
-    retrieval_result = retrieval_chain.invoke({"input": query})
-    print("Retrieval-Augmented Response:", retrieval_result)
+    #retrieval_result = retrieval_chain.invoke({"input": query})
+    #print("Retrieval-Augmented Response:", retrieval_result)
 
+    template = """
+    Use the following pieces of context to answer the question at the end.
+    If you don't know the answer, just say that you don't know, don't try to make
+    up an answer.
+    Use three sentences maximum and keep the answer as concise as possible.
+    Always say "Thanks for asking" at the end of the answer.
+
+    {context}
+
+    Question: {question}
+
+    Helpful Answer:
+    """
+
+    custom_rag_prompt = PromptTemplate.from_template(template)
+
+    rag_chain = (
+        {"context": vectorstore.as_retriever() | format_docs, "question": RunnablePassthrough()}
+        | custom_rag_prompt
+        | llm
+    )
+
+    res = rag_chain.invoke(query)
+    print("Custom RAG Response:", res)
 
 
 if __name__ == "__main__":
